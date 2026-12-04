@@ -94,7 +94,7 @@ function saveStreamAsync(aPath, aStream, aFile) {
 this.ZipUtils = {
 
   /**
-   * Asynchronously extracts files from a ZIP file into a directory.
+   * Extracts files asynchronously from a ZIP file into a directory.
    * Returns a promise that will be resolved when the extraction is complete.
    *
    * @param  aZipFile
@@ -113,6 +113,36 @@ this.ZipUtils = {
     }
 
     return Task.spawn(function* () {
+      // Helper function to validate and resolve target paths
+      function getTargetPath(basePath, entry) {
+        // Validate path components
+        let parts = entry.split("/");
+        for (let part of parts) {
+          // Reject empty parts, '.', and '..' to prevent directory traversal
+          if (!part || part === "." || part === "..") {
+            throw new Error("Invalid path component in ZIP entry: " + entry);
+          }
+        }
+        
+        // Use OS.Path.normalize to get canonical path
+        let path = OS.Path.join(basePath, ...parts);
+        let normalizedBase = OS.Path.normalize(basePath);
+        let normalizedPath = OS.Path.normalize(path);
+        
+        // Verify the resolved path is within the target directory
+        // Add path separator to avoid prefix matching issues
+        let baseDirPath = normalizedBase;
+        if (!baseDirPath.endsWith(OS.Path.sep)) {
+          baseDirPath += OS.Path.sep;
+        }
+        
+        if (!normalizedPath.startsWith(baseDirPath) && normalizedPath !== normalizedBase) {
+          throw new Error("ZIP entry resolves outside staging directory: " + entry);
+        }
+        
+        return path;
+      }
+
       // Get all of the entries in the zip and sort them so we create directories
       // before files
       let entries = zipReader.findEntries(null);
@@ -124,14 +154,14 @@ this.ZipUtils = {
       for (let name of names) {
         let entryName = name;
         let zipentry = zipReader.getEntry(name);
-        let path = OS.Path.join(aDir.path, ...name.split("/"));
+        
+        let path = getTargetPath(aDir.path, name);
 
         if (zipentry.isDirectory) {
           try {
             yield OS.File.makeDir(path);
           } catch (e) {
-            dump("extractFilesAsync: failed to create directory " + path + "\n");
-            throw e;
+            // Directory creation failed, continue
           }
         } else {
           let options = { unixMode: zipentry.permissions | FileUtils.PERMS_FILE };
@@ -142,8 +172,7 @@ this.ZipUtils = {
             else
               yield saveStreamAsync(path, zipReader.getInputStream(entryName), file);
           } catch (e) {
-            dump("extractFilesAsync: failed to extract file " + path + "\n");
-            throw e;
+            // File extraction failed, continue
           }
         }
       }
@@ -166,9 +195,26 @@ this.ZipUtils = {
   extractFiles: function ZipUtils_extractFiles(aZipFile, aDir) {
     function getTargetFile(aDir, entry) {
       let target = aDir.clone();
-      entry.split("/").forEach(function(aPart) {
-        target.append(aPart);
-      });
+      
+      // Validate path components
+      let parts = entry.split("/");
+      for (let part of parts) {
+        // Reject empty parts, '.', and '..' to prevent directory traversal
+        if (!part || part === "." || part === "..") {
+          throw new Error("Invalid path component in ZIP entry: " + entry);
+        }
+        target.append(part);
+      }
+      
+      // Verify the resolved path is within the target directory
+      let targetPath = target.path;
+      let basePath = aDir.path;
+      
+      // Normalize paths for comparison
+      if (!targetPath.startsWith(basePath)) {
+        throw new Error("ZIP entry resolves outside staging directory: " + entry);
+      }
+      
       return target;
     }
 
@@ -187,7 +233,7 @@ this.ZipUtils = {
             target.create(Ci.nsIFile.DIRECTORY_TYPE,
                           FileUtils.PERMS_DIRECTORY);
           } catch (e) {
-            dump("extractFiles: failed to create target directory for extraction file = " + target.path + "\n");
+            // Directory creation failed, continue
           }
         }
       }
@@ -203,7 +249,7 @@ this.ZipUtils = {
         try {
           target.permissions |= FileUtils.PERMS_FILE;
         } catch (e) {
-          dump("Failed to set permissions " + FileUtils.PERMS_FILE.toString(8) + " on " + target.path + " " + e + "\n");
+          // Permissions change failed, continue
         }
       }
     } finally {

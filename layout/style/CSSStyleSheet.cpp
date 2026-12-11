@@ -11,6 +11,7 @@
 #include "nsCSSRuleProcessor.h"
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/dom/Element.h"
+#include "mozilla/dom/ShadowRoot.h"
 #include "mozilla/css/NameSpaceRule.h"
 #include "mozilla/css/GroupRule.h"
 #include "mozilla/css/ImportRule.h"
@@ -861,6 +862,12 @@ CSSStyleSheet::DidDirty()
              "caller must have called WillDirty()");
   ClearRuleCascades();
   NotifyAdopterRuleChanged();
+  if (mOwningNode && mOwningNode->IsContent()) {
+    if (dom::ShadowRoot* shadowRoot =
+          mOwningNode->AsContent()->GetContainingShadow()) {
+      shadowRoot->StyleSheetChanged();
+    }
+  }
 }
 
 void

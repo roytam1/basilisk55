@@ -21,8 +21,10 @@
 #include "mozilla/BasicEvents.h"
 #include "mozilla/CSSStyleSheet.h"
 #include "mozilla/EventDispatcher.h"
+#include "mozilla/ShadowStyleManager.h"
 #include "mozilla/StyleSheet.h"
 #include "mozilla/StyleSheetInlines.h"
+#include "nsCSSRuleProcessor.h"
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -33,7 +35,6 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN_INHERITED(ShadowRoot,
                                                   DocumentFragment)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mDOMStyleSheets)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mAdoptedStyleSheets)
-  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mAssociatedBinding)
   for (auto iter = tmp->mIdentifierMap.ConstIter(); !iter.Done();
        iter.Next()) {
     iter.Get()->Traverse(&cb);
@@ -41,6 +42,12 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN_INHERITED(ShadowRoot,
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
 
 NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(ShadowRoot)
+  if (nsIDocument* doc = tmp->OwnerDoc()) {
+    if (ShadowStyleManager* mgr = doc->ShadowStyleManager()) {
+      mgr->RemoveShadowRoot(tmp);
+    }
+  }
+  tmp->mRuleProcessor = nullptr;
   if (tmp->GetHost()) {
     tmp->GetHost()->RemoveMutationObserver(tmp);
   }
@@ -49,7 +56,6 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(ShadowRoot)
     sheet->RemoveAdopter(tmp);
   }
   tmp->mAdoptedStyleSheets.Clear();
-  NS_IMPL_CYCLE_COLLECTION_UNLINK(mAssociatedBinding)
   tmp->mIdentifierMap.Clear();
 NS_IMPL_CYCLE_COLLECTION_UNLINK_END_INHERITED(DocumentFragment)
 
@@ -62,11 +68,9 @@ NS_IMPL_ADDREF_INHERITED(ShadowRoot, DocumentFragment)
 NS_IMPL_RELEASE_INHERITED(ShadowRoot, DocumentFragment)
 
 ShadowRoot::ShadowRoot(Element* aElement, bool aClosed,
-                       already_AddRefed<mozilla::dom::NodeInfo>&& aNodeInfo,
-                       nsXBLPrototypeBinding* aProtoBinding)
+                       already_AddRefed<mozilla::dom::NodeInfo>&& aNodeInfo)
   : DocumentFragment(aNodeInfo)
   , DocumentOrShadowRoot(this)
-  , mProtoBinding(aProtoBinding)
   , mInsertionPointChanged(false)
   , mIsComposedDocParticipant(false)
 {
@@ -87,10 +91,23 @@ ShadowRoot::ShadowRoot(Element* aElement, bool aClosed,
   // for mutations because the insertion points in this ShadowRoot
   // may need to be updated when the host children are modified.
   GetHost()->AddMutationObserver(this);
+
+  if (nsIDocument* doc = OwnerDoc()) {
+    if (ShadowStyleManager* mgr = doc->ShadowStyleManager()) {
+      mgr->AddShadowRoot(this);
+    }
+  }
 }
 
 ShadowRoot::~ShadowRoot()
 {
+  if (nsIDocument* doc = OwnerDoc()) {
+    if (ShadowStyleManager* mgr = doc->ShadowStyleManager()) {
+      mgr->RemoveShadowRoot(this);
+    }
+  }
+  mRuleProcessor = nullptr;
+
   if (auto* host = GetHost()) {
     // mHost may have been unlinked or a new ShadowRoot may have been
     // created, making this one obsolete.
@@ -259,10 +276,57 @@ ShadowRoot::RemoveSlot(HTMLSlotElement* aSlot)
   }
 }
 
+nsCSSRuleProcessor*
+ShadowRoot::EnsureRuleProcessor()
+{
+  if (!mRuleProcessor) {
+    nsTArray<RefPtr<CSSStyleSheet>> sheets;
+    for (RefPtr<StyleSheet>& sheet : mStyleSheets) {
+      if (sheet && sheet->IsApplicable()) {
+        sheets.AppendElement(sheet->AsConcrete());
+      }
+    }
+    for (size_t i = 0; i < mAdoptedStyleSheets.Length(); ++i) {
+      CSSStyleSheet* sheet = mAdoptedStyleSheets[i];
+      if (sheet && sheet->IsApplicable() &&
+          mAdoptedStyleSheets.IndexOf(sheet) == i) {
+        sheets.AppendElement(sheet);
+      }
+    }
+    if (!sheets.IsEmpty()) {
+      mRuleProcessor = new nsCSSRuleProcessor(Move(sheets), SheetType::Doc,
+                                              nullptr, nullptr);
+    }
+  }
+  return mRuleProcessor;
+}
+
+void
+ShadowRoot::ClearRuleProcessor()
+{
+  mRuleProcessor = nullptr;
+}
+
+void
+ShadowRoot::AppendAllSheets(nsTArray<StyleSheet*>& aArray) const
+{
+  for (const RefPtr<StyleSheet>& sheet : mStyleSheets) {
+    if (sheet) {
+      aArray.AppendElement(sheet.get());
+    }
+  }
+  for (size_t i = 0; i < mAdoptedStyleSheets.Length(); ++i) {
+    CSSStyleSheet* sheet = mAdoptedStyleSheets[i];
+    if (sheet && mAdoptedStyleSheets.IndexOf(sheet) == i) {
+      aArray.AppendElement(sheet);
+    }
+  }
+}
+
 void
 ShadowRoot::StyleSheetChanged()
 {
-  mProtoBinding->FlushSkinSheets();
+  mRuleProcessor = nullptr;
 
   if (nsIPresShell* shell = OwnerDoc()->GetShell()) {
     OwnerDoc()->BeginUpdate(UPDATE_STYLE);
@@ -282,29 +346,11 @@ ShadowRoot::InsertSheet(StyleSheet* aSheet,
 
   linkingElement->SetStyleSheet(aSheet); // This sets the ownerNode on the sheet
 
-  MOZ_DIAGNOSTIC_ASSERT(mProtoBinding->SheetCount() ==
-                        DocumentOrShadowRoot::SheetCount() +
-                        mAdoptedStyleSheets.Length());
-#ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
-  // FIXME(emilio, bug 1425759): For now we keep regular sheets duplicated;
-  // adopted sheets are stored as a suffix on the proto binding only.
-  {
-    size_t i = 0;
-    for (RefPtr<StyleSheet>& sheet : mStyleSheets) {
-      MOZ_DIAGNOSTIC_ASSERT(sheet.get() == mProtoBinding->StyleSheetAt(i++));
-    }
-    for (RefPtr<CSSStyleSheet>& sheet : mAdoptedStyleSheets) {
-      MOZ_DIAGNOSTIC_ASSERT(sheet.get() == mProtoBinding->StyleSheetAt(i++));
-    }
-  }
-#endif
-
   // Find the correct position to insert into the style sheet list (must
   // be in tree order).
   for (size_t i = 0; i <= SheetCount(); i++) {
     if (i == SheetCount()) {
       AppendStyleSheet(*aSheet);
-      mProtoBinding->InsertStyleSheetAt(i, aSheet);
       break;
     }
 
@@ -318,7 +364,6 @@ ShadowRoot::InsertSheet(StyleSheet* aSheet,
     
     if (nsContentUtils::PositionIsBefore(aLinkingContent, sheetOwningNode)) {
       InsertSheetAt(i, *aSheet);
-      mProtoBinding->InsertStyleSheetAt(i, aSheet);
       break;
     }
   }
@@ -331,7 +376,6 @@ ShadowRoot::InsertSheet(StyleSheet* aSheet,
 void
 ShadowRoot::RemoveSheet(StyleSheet* aSheet)
 {
-  mProtoBinding->RemoveStyleSheet(aSheet);
   DocumentOrShadowRoot::RemoveSheet(*aSheet);
 
   if (aSheet->IsApplicable()) {
@@ -349,9 +393,6 @@ ShadowRoot::AdoptedStyleSheetsChanged(
   bool applicableChange = false;
   for (size_t i = 0; i < aOldSheets.Length(); ++i) {
     CSSStyleSheet* sheet = aOldSheets[i];
-    if (aOldSheets.IndexOf(sheet) == i) {
-      mProtoBinding->RemoveStyleSheet(sheet);
-    }
     applicableChange = applicableChange || sheet->IsApplicable();
     sheet->RemoveAdopter(this);
   }
@@ -359,9 +400,6 @@ ShadowRoot::AdoptedStyleSheetsChanged(
   for (size_t i = 0; i < aNewSheets.Length(); ++i) {
     CSSStyleSheet* sheet = aNewSheets[i];
     sheet->AddAdopter(this);
-    if (aNewSheets.IndexOf(sheet) == i) {
-      mProtoBinding->AppendStyleSheet(sheet);
-    }
     applicableChange = applicableChange || sheet->IsApplicable();
   }
 
@@ -377,6 +415,17 @@ ShadowRoot::OwnerDocumentChanged(nsIDocument* aOldDocument)
 {
   if (aOldDocument == OwnerDoc()) {
     return;
+  }
+
+  if (aOldDocument) {
+    if (ShadowStyleManager* oldMgr = aOldDocument->ShadowStyleManager()) {
+      oldMgr->RemoveShadowRoot(this);
+    }
+  }
+  if (nsIDocument* newDoc = OwnerDoc()) {
+    if (ShadowStyleManager* newMgr = newDoc->ShadowStyleManager()) {
+      newMgr->AddShadowRoot(this);
+    }
   }
 
   // Deliberately use the nsIDocument overloads for both directions: the shadow

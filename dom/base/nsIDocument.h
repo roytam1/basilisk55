@@ -379,6 +379,16 @@ public:
     return mReferrerPolicy;
   }
 
+  uint8_t GetMetaColorScheme() const
+  {
+    return mMetaColorScheme;
+  }
+
+  void SetMetaColorScheme(uint8_t aColorScheme)
+  {
+    mMetaColorScheme = aColorScheme;
+  }
+
   /**
    * GetReferrerPolicy() for Document.webidl.
    */
@@ -3031,6 +3041,7 @@ protected:
 
   bool mReferrerPolicySet;
   ReferrerPolicyEnum mReferrerPolicy;
+  uint8_t mMetaColorScheme;
 
   bool mBlockAllMixedContent;
   bool mBlockAllMixedContentPreloads;

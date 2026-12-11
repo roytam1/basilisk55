@@ -3468,6 +3468,7 @@ nsStyleVisibility::nsStyleVisibility(const nsPresContext* aContext)
   , mWritingMode(NS_STYLE_WRITING_MODE_HORIZONTAL_TB)
   , mTextOrientation(NS_STYLE_TEXT_ORIENTATION_MIXED)
   , mColorAdjust(NS_STYLE_COLOR_ADJUST_ECONOMY)
+  , mColorScheme(NS_STYLE_COLOR_SCHEME_NORMAL)
 {
   MOZ_COUNT_CTOR(nsStyleVisibility);
 }
@@ -3480,6 +3481,7 @@ nsStyleVisibility::nsStyleVisibility(const nsStyleVisibility& aSource)
   , mWritingMode(aSource.mWritingMode)
   , mTextOrientation(aSource.mTextOrientation)
   , mColorAdjust(aSource.mColorAdjust)
+  , mColorScheme(aSource.mColorScheme)
 {
   MOZ_COUNT_CTOR(nsStyleVisibility);
 }
@@ -3516,6 +3518,9 @@ nsStyleVisibility::CalcDifference(const nsStyleVisibility& aNewData) const
     if (mColorAdjust != aNewData.mColorAdjust) {
       // color-adjust only affects media where dynamic changes can't happen.
       hint |= nsChangeHint_NeutralChange;
+    }
+    if (mColorScheme != aNewData.mColorScheme) {
+      hint |= nsChangeHint_RepaintFrame;
     }
   }
   return hint;

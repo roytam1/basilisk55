@@ -780,8 +780,7 @@ public:
 
   float GetFloatValue() const
   {
-    //FIXME: This fails on Radius with large value. 
-    //MOZ_ASSERT(eCSSUnit_Number <= mUnit, "not a float value");
+    MOZ_ASSERT(eCSSUnit_Number <= mUnit, "not a float value");
     return mValue.mFloat;
   }
 

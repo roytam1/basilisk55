@@ -530,6 +530,7 @@ VectorImage::RequestRefresh(const TimeStamp& aTime)
     return;
   }
 
+  RefPtr<VectorImage> kungFuDeathGrip(this);
   PendingAnimationTracker* tracker =
     mSVGDocumentWrapper->GetDocument()->GetPendingAnimationTracker();
   if (tracker && ShouldAnimate()) {
@@ -563,6 +564,10 @@ VectorImage::SendInvalidationNotifications()
   // SVG document may not be 100% ready to render at that time. In those cases
   // we would miss the subsequent invalidations if we didn't send out the
   // notifications directly in |InvalidateObservers...|.
+
+  // ProgressTracker::SyncNotifyProgress may release us, so ensure we
+  // stick around long enough to complete our work.
+  RefPtr<VectorImage> kungFuDeathGrip(this);
 
   if (mProgressTracker) {
     SurfaceCache::RemoveImage(ImageKey(this));
@@ -838,6 +843,8 @@ VectorImage::Draw(gfxContext* aContext,
     NS_WARNING("Refusing to make re-entrant call to VectorImage::Draw");
     return DrawResult::TEMPORARY_ERROR;
   }
+
+  RefPtr<VectorImage> kungFuDeathGrip(this);
 
   if (mAnimationConsumers == 0) {
     SendOnUnlockedDraw(aFlags);
@@ -1154,6 +1161,7 @@ VectorImage::ResetAnimation()
     return NS_OK; // There are no animations to be reset.
   }
 
+  RefPtr<VectorImage> kungFuDeathGrip(this);
   mSVGDocumentWrapper->ResetAnimation();
 
   return NS_OK;

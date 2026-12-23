@@ -68,7 +68,7 @@ FetchObserver::State() const
 }
 
 void
-FetchObserver::Aborted()
+FetchObserver::RunAbortAlgorithm()
 {
   SetState(FetchState::Aborted);
 }

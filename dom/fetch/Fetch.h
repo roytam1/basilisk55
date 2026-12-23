@@ -8,6 +8,7 @@
 #define mozilla_dom_Fetch_h
 
 #include "nsAutoPtr.h"
+#include "nsContentUtils.h"
 #include "nsIStreamLoader.h"
 
 #include "nsCOMPtr.h"
@@ -17,6 +18,7 @@
 
 #include "mozilla/DebugOnly.h"
 #include "mozilla/ErrorResult.h"
+#include "mozilla/dom/AbortFollower.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/FetchStreamReader.h"
 // Fix X11 header brain damage that conflicts with HeadersGuardEnum::None
@@ -52,9 +54,10 @@ UpdateRequestReferrer(nsIGlobalObject* aGlobal, InternalRequest* aRequest);
 
 /* Deal with unwieldy long webIDL-generated type names */
 namespace fetch {
-  typedef BlobOrArrayBufferViewOrArrayBufferOrFormDataOrURLSearchParamsOrUSVString BodyInit;
+  typedef BlobOrArrayBufferViewOrArrayBufferOrFormDataOrURLSearchParamsOrReadableStreamOrUSVString BodyInit;
   typedef BlobOrArrayBufferViewOrArrayBufferOrFormDataOrURLSearchParamsOrReadableStreamOrUSVString ResponseBodyInit;
-  typedef OwningBlobOrArrayBufferViewOrArrayBufferOrFormDataOrURLSearchParamsOrUSVString OwningBodyInit;
+  typedef OwningBlobOrArrayBufferViewOrArrayBufferOrFormDataOrURLSearchParamsOrReadableStreamOrUSVString OwningBodyInit;
+  typedef OwningBlobOrArrayBufferViewOrArrayBufferOrFormDataOrURLSearchParamsOrReadableStreamOrUSVString OwningResponseBodyInit;
 };
 
 /*
@@ -92,18 +95,16 @@ template <class Derived> class FetchBodyConsumer;
 enum FetchConsumeType
 {
   CONSUME_ARRAYBUFFER,
+  CONSUME_BYTES,
   CONSUME_BLOB,
   CONSUME_FORMDATA,
   CONSUME_JSON,
   CONSUME_TEXT,
 };
 
-class FetchStreamHolder
+class FetchStreamHolder : public AbortFollower
 {
 public:
-  NS_IMETHOD_(MozExternalRefCountType) AddRef(void) = 0;
-  NS_IMETHOD_(MozExternalRefCountType) Release(void) = 0;
-
   virtual void NullifyStream() = 0;
 
   virtual void MarkAsRead() = 0;
@@ -157,6 +158,24 @@ public:
   ArrayBuffer(JSContext* aCx, ErrorResult& aRv)
   {
     return ConsumeBody(aCx, CONSUME_ARRAYBUFFER, aRv);
+  }
+
+  already_AddRefed<Promise>
+  Bytes(JSContext* aCx, ErrorResult& aRv)
+  {
+    return ConsumeBody(aCx, CONSUME_BYTES, aRv);
+  }
+
+  // Overload for the WebIDL binding, which passes no context.
+  already_AddRefed<Promise>
+  Bytes(ErrorResult& aRv)
+  {
+    JSContext* cx = nsContentUtils::GetCurrentJSContext();
+    if (!cx) {
+      aRv.Throw(NS_ERROR_UNEXPECTED);
+      return nullptr;
+    }
+    return ConsumeBody(cx, CONSUME_BYTES, aRv);
   }
 
   already_AddRefed<Promise>
@@ -235,6 +254,12 @@ public:
     mReadableStreamBody = nullptr;
     mReadableStreamReader = nullptr;
     mFetchStreamReader = nullptr;
+
+    // The body stream is gone, so the fetch signal has nothing left to abort.
+    // NullifyStream always runs on the target thread (the main-thread runnable
+    // in FetchStream::ReleaseObjects, or FetchStreamWorkerHolderShutdown on a
+    // worker), which is where mFollowers is owned.
+    Unfollow();
   }
 
   JSObject*
@@ -252,6 +277,10 @@ public:
 
   virtual AbortSignal*
   GetSignal() const = 0;
+
+  // AbortFollower
+  void
+  RunAbortAlgorithm() override;
 
 protected:
   nsCOMPtr<nsIGlobalObject> mOwner;

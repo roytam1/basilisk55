@@ -79,6 +79,10 @@ public:
 
   void MaybeResolveWithUndefined();
 
+  inline void MaybeReject(JS::Handle<JS::Value> aArg) {
+    MaybeSomething(aArg, &Promise::MaybeReject);
+  }
+
   inline void MaybeReject(nsresult aArg) {
     MOZ_ASSERT(NS_FAILED(aArg));
     MaybeSomething(aArg, &Promise::MaybeReject);

@@ -12852,6 +12852,17 @@ nsGlobalWindow::SetTimeoutOrInterval(JSContext* aCx, const nsAString& aHandler,
   return result;
 }
 
+nsresult
+nsGlobalWindow::SetTimeoutOrInterval(nsITimeoutHandler* aHandler,
+                                     int32_t aTimeout, bool aIsInterval,
+                                     mozilla::dom::Timeout::Reason aReason,
+                                     int32_t* aReturn)
+{
+  return mTimeoutManager->SetTimeout(aHandler, aTimeout, aIsInterval,
+                                     aReason,
+                                     aReturn);
+}
+
 bool
 nsGlobalWindow::RunTimeoutHandler(Timeout* aTimeout,
                                   nsIScriptContext* aScx)

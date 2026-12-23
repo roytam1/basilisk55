@@ -404,6 +404,7 @@
     macro(setPrefix, setPrefix, "set ") \
     macro(setPrototypeOf, setPrototypeOf, "setPrototypeOf") \
     macro(shape, shape, "shape") \
+    macro(shared, shared, "shared") \
     macro(signal, signal, "signal") \
     macro(size, size, "size") \
     macro(source, source, "source") \

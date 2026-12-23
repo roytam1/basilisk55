@@ -4140,6 +4140,7 @@ nsStyleEffects::nsStyleEffects(const nsPresContext* aContext)
 
 nsStyleEffects::nsStyleEffects(const nsStyleEffects& aSource)
   : mFilters(aSource.mFilters)
+  , mBackdropFilters(aSource.mBackdropFilters)
   , mBoxShadow(aSource.mBoxShadow)
   , mClip(aSource.mClip)
   , mOpacity(aSource.mOpacity)
@@ -4196,12 +4197,19 @@ nsStyleEffects::CalcDifference(const nsStyleEffects& aNewData) const
     }
   }
 
-  if (HasFilters() != aNewData.HasFilters()) {
+  if (HasFilters() != aNewData.HasFilters() ||
+      HasBackdropFilters() != aNewData.HasBackdropFilters()) {
     // A change from/to being a containing block for position:fixed.
     hint |= nsChangeHint_UpdateContainingBlock;
   }
 
   if (mFilters != aNewData.mFilters) {
+    hint |= nsChangeHint_UpdateEffects |
+            nsChangeHint_RepaintFrame |
+            nsChangeHint_UpdateOverflow;
+  }
+
+  if (mBackdropFilters != aNewData.mBackdropFilters) {
     hint |= nsChangeHint_UpdateEffects |
             nsChangeHint_RepaintFrame |
             nsChangeHint_UpdateOverflow;

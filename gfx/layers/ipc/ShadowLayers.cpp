@@ -673,6 +673,7 @@ ShadowLayerForwarder::EndTransaction(const nsIntRegion& aRegionToClear,
     common.isScrollbarContainer() = mutant->IsScrollbarContainer();
     common.mixBlendMode() = (int8_t)mutant->GetMixBlendMode();
     common.forceIsolatedGroup() = mutant->GetForceIsolatedGroup();
+    common.backdropFilters() = mutant->GetBackdropFilters();
     if (Layer* maskLayer = mutant->GetMaskLayer()) {
       common.maskLayer() = Shadow(maskLayer->AsShadowableLayer());
     } else {

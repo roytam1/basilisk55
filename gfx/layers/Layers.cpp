@@ -2606,5 +2606,27 @@ TextLayer::SetGlyphs(nsTArray<GlyphArray>&& aGlyphs)
   Mutated();
 }
 
+void
+Layer::SetBackdropFilters(const nsTArray<BackdropFilterOp>& aFilters)
+{
+  if (mBackdropFilters != aFilters) {
+    MOZ_LAYERS_LOG_IF_SHADOWABLE(this, ("Layer::Mutated(%p) BackdropFilters", this));
+    mBackdropFilters = aFilters;
+    Mutated();
+  }
+}
+
+const nsTArray<BackdropFilterOp>&
+Layer::GetBackdropFilters() const
+{
+  return mBackdropFilters;
+}
+
+bool
+Layer::HasBackdropFilters() const
+{
+  return !mBackdropFilters.IsEmpty();
+}
+
 } // namespace layers
 } // namespace mozilla

@@ -309,6 +309,7 @@ LayerTransactionParent::RecvUpdate(const TransactionInfo& aInfo,
       }
       layer->SetMixBlendMode((gfx::CompositionOp)common.mixBlendMode());
       layer->SetForceIsolatedGroup(common.forceIsolatedGroup());
+      layer->SetBackdropFilters(common.backdropFilters());
       if (LayerHandle maskLayer = common.maskLayer()) {
         layer->SetMaskLayer(AsLayer(maskLayer));
       } else {

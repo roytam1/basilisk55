@@ -2228,6 +2228,8 @@ nsIFrame::BuildDisplayListForStackingContext(nsDisplayListBuilder* aBuilder,
   // so we keep track if the parent stacking context needs a container too.
   AutoSaveRestoreContainsBlendMode autoRestoreBlendMode(*aBuilder);
   aBuilder->SetContainsBlendMode(false);
+  bool savedContainsBackdropFilter = aBuilder->ContainsBackdropFilter();
+  aBuilder->SetContainsBackdropFilter(false);
  
   nsRect dirtyRectOutsideTransform = dirtyRect;
   bool allowAsyncAnimation = false;
@@ -2284,9 +2286,18 @@ nsIFrame::BuildDisplayListForStackingContext(nsDisplayListBuilder* aBuilder,
   // layer (for async animations), see
   // nsSVGIntegrationsUtils::PaintMaskAndClipPath or
   // nsSVGIntegrationsUtils::PaintFilter.
+  bool useBackdropFilter = effects->HasBackdropFilters();
   bool useOpacity = HasVisualOpacity() && !nsSVGUtils::CanOptimizeOpacity(this) &&
+                    !useBackdropFilter &&
                     (!usingSVGEffects || nsDisplayOpacity::NeedsActiveLayer(aBuilder, this));
   bool useBlendMode = effects->mMixBlendMode != NS_STYLE_BLEND_NORMAL;
+  bool isBackdropRoot = !GetParent() ||
+                        usingFilter ||
+                        HasVisualOpacity() ||
+                        usingMask ||
+                        useBackdropFilter ||
+                        useBlendMode ||
+                        (disp->mWillChangeBitField & NS_STYLE_WILL_CHANGE_OPACITY);
   bool useStickyPosition = disp->mPosition == NS_STYLE_POSITION_STICKY &&
     IsScrollFrameActive(aBuilder,
                         nsLayoutUtils::GetNearestScrollableFrame(GetParent(),
@@ -2479,13 +2490,19 @@ nsIFrame::BuildDisplayListForStackingContext(nsDisplayListBuilder* aBuilder,
    * isolate the containing element blending as well.
    */
 
-  if (aBuilder->ContainsBlendMode()) {
+  bool childHasBackdropFilter = aBuilder->ContainsBackdropFilter();
+  if (aBuilder->ContainsBlendMode() ||
+      (isBackdropRoot && childHasBackdropFilter)) {
     DisplayListClipState::AutoSaveRestore blendContainerClipState(aBuilder);
     blendContainerClipState.Clear();
     resultList.AppendNewToTop(
       nsDisplayBlendContainer::CreateForMixBlendMode(aBuilder, this, &resultList,
                                                      containerItemScrollClip));
   }
+  aBuilder->SetContainsBackdropFilter(
+    savedContainsBackdropFilter ||
+    useBackdropFilter ||
+    (!isBackdropRoot && childHasBackdropFilter));
 
   /* If there are any SVG effects, wrap the list up in an SVG effects item
    * (which also handles CSS group opacity). Note that we create an SVG effects
@@ -2646,6 +2663,19 @@ nsIFrame::BuildDisplayListForStackingContext(nsDisplayListBuilder* aBuilder,
    * that opacity can be applied before blending as the blend color is
    * not affected by foreground opacity (only background alpha).
    */
+
+  if (useBackdropFilter) {
+    DisplayListClipState::AutoSaveRestore backdropClipState(aBuilder);
+    backdropClipState.Clear();
+    nscoord radii[8];
+    if (GetBorderRadii(radii)) {
+      nsRect borderBox(aBuilder->ToReferenceFrame(this), GetSize());
+      backdropClipState.ClipContainingBlockDescendants(borderBox, radii);
+    }
+    resultList.AppendNewToTop(
+      new (aBuilder) nsDisplayBackdropFilter(aBuilder, this, &resultList,
+                                             containerItemScrollClip));
+  }
 
   if (useBlendMode && !resultList.IsEmpty()) {
     DisplayListClipState::AutoSaveRestore mixBlendClipState(aBuilder);
@@ -2865,6 +2895,7 @@ nsIFrame::BuildDisplayListForChild(nsDisplayListBuilder*   aBuilder,
     // but the spec says it acts like the rest of these
     || disp->mChildPerspective.GetUnit() == eStyleUnit_Coord
     || effects->mMixBlendMode != NS_STYLE_BLEND_NORMAL
+    || effects->HasBackdropFilters()
     || nsSVGIntegrationUtils::UsingEffectsForFrame(child);
 
   const bool isPositioned = disp->IsAbsPosContainingBlock(child);

@@ -14,6 +14,7 @@
 #include "gfxUtils.h"                   // for gfxUtils
 #include "mozilla/gfx/BaseSize.h"       // for BaseSize
 #include "mozilla/gfx/Point.h"          // for IntSize
+#include "mozilla/layers/LayersMessages.h"
 #include "mozilla/mozalloc.h"           // for operator new, etc
 #include "nsDataHashtable.h"            // for nsDataHashtable
 #include "nsDebug.h"                    // for NS_ASSERTION
@@ -150,6 +151,7 @@ struct LayerPropertiesBase : public LayerProperties
     , mPostXScale(aLayer->GetPostXScale())
     , mPostYScale(aLayer->GetPostYScale())
     , mOpacity(aLayer->GetLocalOpacity())
+    , mBackdropFilters(aLayer->GetBackdropFilters())
     , mUseClipRect(!!aLayer->GetLocalClipRect())
   {
     MOZ_COUNT_CTOR(LayerPropertiesBase);
@@ -214,6 +216,7 @@ public:
         ancestorMaskChanged ||
         (mUseClipRect != !!otherClip) ||
         mLayer->GetLocalOpacity() != mOpacity ||
+        mLayer->GetBackdropFilters() != mBackdropFilters ||
         transformChanged)
     {
       aGeometryChanged = true;
@@ -292,6 +295,7 @@ public:
   float mPostXScale;
   float mPostYScale;
   float mOpacity;
+  nsTArray<BackdropFilterOp> mBackdropFilters;
   ParentLayerIntRect mClipRect;
   bool mUseClipRect;
   mozilla::CorruptionCanary mCanary;

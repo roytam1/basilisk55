@@ -159,6 +159,9 @@ public:
   void
   Dump(const Optional<nsAString>& aString) const;
 
+  // https://html.spec.whatwg.org/multipage/webappapis.html#dom-reporterror
+  void ReportError(JSContext* aCx, JS::Handle<JS::Value> aError);
+
   Performance* GetPerformance();
 
   Performance* GetPerformanceIfExists() const

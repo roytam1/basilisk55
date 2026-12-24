@@ -344,6 +344,8 @@ public:
   void CaptureEvents();
   void ReleaseEvents();
   void Dump(const nsAString& aStr);
+  // https://html.spec.whatwg.org/multipage/webappapis.html#dom-reporterror
+  void ReportError(JSContext* aCx, JS::Handle<JS::Value> aError);
   void SetResizable(bool aResizable) const;
 
   // nsIDOMEventTarget

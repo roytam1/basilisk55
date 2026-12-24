@@ -310,6 +310,11 @@ LayerTransactionParent::RecvUpdate(const TransactionInfo& aInfo,
       layer->SetMixBlendMode((gfx::CompositionOp)common.mixBlendMode());
       layer->SetForceIsolatedGroup(common.forceIsolatedGroup());
       layer->SetBackdropFilters(common.backdropFilters());
+      if (common.hasBackdropFilterBounds()) {
+        layer->SetBackdropFilterBounds(Some(common.backdropFilterBounds().ToUnknownRect()));
+      } else {
+        layer->SetBackdropFilterBounds(Nothing());
+      }
       if (LayerHandle maskLayer = common.maskLayer()) {
         layer->SetMaskLayer(AsLayer(maskLayer));
       } else {

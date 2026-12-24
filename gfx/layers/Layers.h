@@ -965,6 +965,20 @@ public:
   const nsTArray<BackdropFilterOp>& GetBackdropFilters() const;
   bool HasBackdropFilters() const;
 
+  void SetBackdropFilterBounds(const Maybe<gfx::Rect>& aBounds)
+  {
+    if (mBackdropFilterBounds != aBounds) {
+      MOZ_LAYERS_LOG_IF_SHADOWABLE(this, ("Layer::Mutated(%p) BackdropFilterBounds", this));
+      mBackdropFilterBounds = aBounds;
+      Mutated();
+    }
+  }
+
+  const Maybe<gfx::Rect>& GetBackdropFilterBounds() const
+  {
+    return mBackdropFilterBounds;
+  }
+
   /**
    * CONSTRUCTION PHASE ONLY
    * Set a clip rect which will be applied to this layer as it is
@@ -1877,6 +1891,7 @@ protected:
   gfx::CompositionOp mMixBlendMode;
   bool mForceIsolatedGroup;
   nsTArray<BackdropFilterOp> mBackdropFilters;
+  Maybe<gfx::Rect> mBackdropFilterBounds;
   Maybe<ParentLayerIntRect> mClipRect;
   Maybe<LayerClip> mScrolledClip;
   gfx::IntRect mTileSourceRect;

@@ -674,6 +674,9 @@ ShadowLayerForwarder::EndTransaction(const nsIntRegion& aRegionToClear,
     common.mixBlendMode() = (int8_t)mutant->GetMixBlendMode();
     common.forceIsolatedGroup() = mutant->GetForceIsolatedGroup();
     common.backdropFilters() = mutant->GetBackdropFilters();
+    common.hasBackdropFilterBounds() = !!mutant->GetBackdropFilterBounds();
+    common.backdropFilterBounds() = (common.hasBackdropFilterBounds() ?
+                                     LayerRect::FromUnknownRect(*mutant->GetBackdropFilterBounds()) : LayerRect());
     if (Layer* maskLayer = mutant->GetMaskLayer()) {
       common.maskLayer() = Shadow(maskLayer->AsShadowableLayer());
     } else {

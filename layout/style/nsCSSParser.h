@@ -23,11 +23,11 @@ class nsIURI;
 struct nsCSSSelectorList;
 class nsMediaList;
 class nsMediaQuery;
-struct nsContainerConditionPair;
+struct ConditionPair;
 class nsCSSKeyframeRule;
 class nsCSSValue;
 struct nsRuleData;
-struct ContainerStyleQuery;
+struct StyleQuery;
 
 namespace mozilla {
 class CSSStyleSheet;
@@ -170,8 +170,8 @@ public:
                       nsMediaList*       aMediaList);
 
   // Parse a <container-condition> out of a string, for conditionText.
-  bool ParseContainerConditions(const nsAString& aBuffer,
-                                nsTArray<nsContainerConditionPair>* aConditions);
+  bool ParseContainerQueries(const nsAString& aBuffer,
+                                nsTArray<ConditionPair>* aConditions);
 
   /**
    * Parse the body of a style() container query into aQuery.  The body must be
@@ -180,7 +180,7 @@ public:
    * Returns false otherwise.
    */
   bool ParseStyleQueryDeclaration(const nsAString& aText,
-                                  ContainerStyleQuery& aQuery);
+                                  StyleQuery& aQuery);
 
   /*
    * Parse aBuffer into a list of media queries and their associated values,

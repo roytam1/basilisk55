@@ -18,7 +18,7 @@
 #include "mozilla/css/GroupRule.h"
 #include "mozilla/dom/FontFace.h"
 #include "nsAutoPtr.h"
-#include "nsContainerCondition.h"
+#include "nsConditionTree.h"
 #include "nsCSSPropertyID.h"
 #include "nsCSSValue.h"
 #include "nsDOMCSSDeclaration.h"
@@ -98,7 +98,7 @@ public:
   void GetCssTextImpl(nsAString& aCssText) const override;
   void GetContainerName(nsString& aResult) const;
   void GetContainerQuery(nsString& aResult) const;
-  const nsTArray<nsContainerConditionPair>& GetContainerConditions() const
+  const nsTArray<ConditionPair>& GetContainerConditions() const
   {
     return mConditions;
   }
@@ -109,7 +109,7 @@ public:
                                 ErrorResult& aRv) override;
   nsMediaList* Media() const;
 
-  void SetContainerQueries(const nsTArray<nsContainerConditionPair>& aConditions) {
+  void SetContainerQueries(const nsTArray<ConditionPair>& aConditions) {
     mIsContainerQuery = true;
     mConditions = aConditions;
   }
@@ -127,7 +127,7 @@ protected:
   RefPtr<nsMediaList> mMedia;
   // Container rules keep their condition as a tree; mMedia stays null for
   // them, since a flat media list cannot express a negated operand.
-  nsTArray<nsContainerConditionPair> mConditions;
+  nsTArray<ConditionPair> mConditions;
   bool mIsContainerQuery;
 };
 
@@ -136,14 +136,14 @@ protected:
 // Run after parsing, and again whenever conditionText is replaced.
 struct ContainerStampData {
   ContainerStampData() {}
-  explicit ContainerStampData(const nsContainerConditionGroup& aConditions)
+  explicit ContainerStampData(const ConditionGroup& aConditions)
   {
     mConditions.AppendElement(aConditions);
   }
   // Grows on the way into a nested @container and shrinks on the way out, so
   // each style rule is stamped with the whole chain rather than only the
   // innermost block's conditions.
-  nsContainerConditionSet mConditions;
+  ConditionSet mConditions;
 };
 
 bool StampContainerCondition(Rule* aRule, void* aData);

@@ -47,7 +47,7 @@
 #include "nsXMLNameSpaceMap.h"
 #include "nsError.h"
 #include "nsMediaList.h"
-#include "nsContainerCondition.h"
+#include "nsConditionTree.h"
 #include "nsStyleUtil.h"
 #include "nsIPrincipal.h"
 #include "mozilla/Sprintf.h"
@@ -588,8 +588,8 @@ public:
                       nsMediaList* aMediaList);
 
   // Parse a <container-condition> out of a string, for conditionText.
-  bool ParseContainerConditions(const nsAString& aBuffer,
-                                nsTArray<nsContainerConditionPair>* aConditions);
+  bool ParseContainerQueries(const nsAString& aBuffer,
+                                nsTArray<ConditionPair>* aConditions);
 
   bool ParseSourceSizeList(const nsAString& aBuffer,
                            nsIURI* aURI, // for error reporting
@@ -1081,17 +1081,17 @@ protected:
                       void* aProcessData);
   bool ParseMediaRule(RuleAppendFunc aAppendFunc, void* aProcessData);
   bool ParseContainerRule(RuleAppendFunc aAppendFunc, void* aProcessData);
-  already_AddRefed<nsContainerCondition> ParseContainerCondition();
-  already_AddRefed<nsContainerCondition> ParseContainerConditionAnd();
-  already_AddRefed<nsContainerCondition> ParseContainerConditionTerm();
+  already_AddRefed<nsConditionTree> ParseCondition();
+  already_AddRefed<nsConditionTree> ParseConditionAnd();
+  already_AddRefed<nsConditionTree> ParseConditionTerm();
   // The nested parser that re-parses a style() body needs to reach
   // ParseStyleQueryDeclaration.
   friend class ::nsCSSParser;
-  already_AddRefed<nsContainerCondition> CreateStyleCondition(const nsAString& aText);
-  bool ParseStyleQueryDeclarationInner(ContainerStyleQuery& aQuery);
+  already_AddRefed<nsConditionTree> CreateStyleCondition(const nsAString& aText);
+  bool ParseStyleQueryDeclarationInner(StyleQuery& aQuery);
   bool ParseStyleQueryDeclaration(const nsAString& aText,
-                                  ContainerStyleQuery& aQuery);
-  bool ParseContainerConditionList(nsTArray<nsContainerConditionPair>& aConditions);
+                                  StyleQuery& aQuery);
+  bool ParseContainerQueryList(nsTArray<ConditionPair>& aConditions);
   // Captures the body of a style() query up to its closing parenthesis.
   bool CaptureStyleQueryText(nsAutoString& aText);
   bool ParseMozDocumentRule(RuleAppendFunc aAppendFunc, void* aProcessData);
@@ -4262,7 +4262,7 @@ CSSParserImpl::ParseMediaQueryExpression(nsMediaQuery* aQuery,
     satisfiedReqFlags |= nsMediaFeature::eWebkitDevicePixelRatioPrefEnabled;
   }
   if (mInContainer) {
-    satisfiedReqFlags |= nsMediaFeature::eContainerQueryOnly;
+    satisfiedReqFlags |= nsMediaFeature::eContainerFeaturesOnly;
   }
 
   // Strip off "min-"/"max-" prefix from featureString:
@@ -4771,8 +4771,8 @@ CSSParserImpl::ParseContainerRule(RuleAppendFunc aAppendFunc, void* aData)
     return false;
   }
 
-  nsTArray<nsContainerConditionPair> conditions;
-  if (!ParseContainerConditionList(conditions)) {
+  nsTArray<ConditionPair> conditions;
+  if (!ParseContainerQueryList(conditions)) {
     return false;
   }
 
@@ -4793,14 +4793,14 @@ CSSParserImpl::ParseContainerRule(RuleAppendFunc aAppendFunc, void* aData)
 // Both parts of a pair are optional, so "@container Name {}" and
 // "@container {}" are valid.  Leaves the scanner on the '{' or on EOF.
 bool
-CSSParserImpl::ParseContainerConditionList(
-    nsTArray<nsContainerConditionPair>& aConditions)
+CSSParserImpl::ParseContainerQueryList(
+    nsTArray<ConditionPair>& aConditions)
 {
   AutoRestore<bool> autoRestore(mInContainer);
   mInContainer = true;
 
   for (;;) {
-    nsContainerConditionPair pair;
+    ConditionPair pair;
 
     if (!GetToken(true)) {
       return false;
@@ -4829,7 +4829,7 @@ CSSParserImpl::ParseContainerConditionList(
     }
     if (!mToken.IsSymbol(',') && !mToken.IsSymbol('{')) {
       UngetToken();
-      pair.mCondition = ParseContainerCondition();
+      pair.mCondition = ParseCondition();
       if (!pair.mCondition) {
         return false;
       }
@@ -4851,8 +4851,8 @@ CSSParserImpl::ParseContainerConditionList(
 
 // Parse a whole <container-rule> prelude out of a string, for conditionText.
 bool
-CSSParserImpl::ParseContainerConditions(
-    const nsAString& aBuffer, nsTArray<nsContainerConditionPair>* aConditions)
+CSSParserImpl::ParseContainerQueries(
+    const nsAString& aBuffer, nsTArray<ConditionPair>* aConditions)
 {
   aConditions->Clear();
 
@@ -4863,7 +4863,7 @@ CSSParserImpl::ParseContainerConditions(
   AutoRestore<bool> inContainer(mInContainer);
   mInContainer = true;
 
-  bool ok = ParseContainerConditionList(*aConditions) && !GetToken(true);
+  bool ok = ParseContainerQueryList(*aConditions) && !GetToken(true);
 
   if (!ok) {
     aConditions->Clear();
@@ -4879,10 +4879,10 @@ CSSParserImpl::ParseContainerConditions(
 //                                            [or <query-in-parens>]* ]
 // and binds tighter than or, which is lenient but never changes the meaning of
 // a well-formed condition.
-already_AddRefed<nsContainerCondition>
-CSSParserImpl::ParseContainerCondition()
+already_AddRefed<nsConditionTree>
+CSSParserImpl::ParseCondition()
 {
-  RefPtr<nsContainerCondition> first = ParseContainerConditionAnd();
+  RefPtr<nsConditionTree> first = ParseConditionAnd();
   if (!first) {
     return nullptr;
   }
@@ -4896,10 +4896,10 @@ CSSParserImpl::ParseContainerCondition()
     return first.forget();
   }
 
-  nsTArray<RefPtr<nsContainerCondition>> operands;
+  nsTArray<RefPtr<nsConditionTree>> operands;
   operands.AppendElement(first);
   for (;;) {
-    RefPtr<nsContainerCondition> next = ParseContainerConditionAnd();
+    RefPtr<nsConditionTree> next = ParseConditionAnd();
     if (!next) {
       return nullptr;
     }
@@ -4913,16 +4913,16 @@ CSSParserImpl::ParseContainerCondition()
       break;
     }
   }
-  return nsContainerCondition::CreateJunction(nsContainerCondition::eOr,
+  return nsConditionTree::CreateJunction(nsConditionTree::eOr,
                                               operands);
 }
 
-already_AddRefed<nsContainerCondition>
-CSSParserImpl::ParseContainerConditionAnd()
+already_AddRefed<nsConditionTree>
+CSSParserImpl::ParseConditionAnd()
 {
-  nsTArray<RefPtr<nsContainerCondition>> operands;
+  nsTArray<RefPtr<nsConditionTree>> operands;
   for (;;) {
-    RefPtr<nsContainerCondition> term = ParseContainerConditionTerm();
+    RefPtr<nsConditionTree> term = ParseConditionTerm();
     if (!term) {
       return nullptr;
     }
@@ -4936,13 +4936,13 @@ CSSParserImpl::ParseContainerConditionAnd()
       break;
     }
   }
-  return nsContainerCondition::CreateJunction(nsContainerCondition::eAnd,
+  return nsConditionTree::CreateJunction(nsConditionTree::eAnd,
                                               operands);
 }
 
 // <query-in-parens> = ( <container-condition> ) | <size-feature>
-already_AddRefed<nsContainerCondition>
-CSSParserImpl::ParseContainerConditionTerm()
+already_AddRefed<nsConditionTree>
+CSSParserImpl::ParseConditionTerm()
 {
   if (!GetToken(true)) {
     return nullptr;
@@ -4961,11 +4961,11 @@ CSSParserImpl::ParseContainerConditionTerm()
 
   if (eCSSToken_Ident == mToken.mType) {
     if (mToken.mIdent.LowerCaseEqualsLiteral("not")) {
-      RefPtr<nsContainerCondition> operand = ParseContainerConditionTerm();
+      RefPtr<nsConditionTree> operand = ParseConditionTerm();
       if (!operand) {
         return nullptr;
       }
-      return nsContainerCondition::CreateNot(operand.forget());
+      return nsConditionTree::CreateNot(operand.forget());
     }
     // style(...) is a leaf whose body is kept as written.  No lookahead is
     // needed: "style" cannot be anything else at this position.
@@ -5016,7 +5016,8 @@ CSSParserImpl::ParseContainerConditionTerm()
     // A group, not a term: it may contain and/or, so it needs the full parser.
     // The peeked '(' (or "not") goes back on the scanner for it to read.
     UngetToken();
-    RefPtr<nsContainerCondition> inner = ParseContainerCondition();    if (!inner) {
+    RefPtr<nsConditionTree> inner = ParseCondition();
+    if (!inner) {
       return nullptr;
     }
     if (!ExpectSymbol(')', true)) {
@@ -5025,7 +5026,7 @@ CSSParserImpl::ParseContainerConditionTerm()
     return inner.forget();
   }
 
-  // The leaf stays with ParseMediaQueryExpression, so eContainerQueryOnly,
+  // The leaf stays with ParseMediaQueryExpression, so eContainerFeaturesOnly,
   // range syntax and the min-/max- rejection keep living in one place.  The
   // feature name is deliberately left consumed: aParenConsumed means the
   // expression parser takes it from mToken instead of reading it, so ungetting
@@ -5036,7 +5037,7 @@ CSSParserImpl::ParseContainerConditionTerm()
   if (!ParseMediaQueryExpression(&query, true) || query.Expressions().IsEmpty()) {
     return nullptr;
   }
-  return nsContainerCondition::CreateFeature(query.Expressions().LastElement());
+  return nsConditionTree::CreateFeature(query.Expressions().LastElement());
 }
 
 // Turn a captured style() body into a condition.  The capture has already
@@ -5044,19 +5045,19 @@ CSSParserImpl::ParseContainerConditionTerm()
 // re-parsed here as a declaration instead of being trusted as a serialisation.
 // A body that is not exactly one declaration fails the term, which drops the
 // rule as a parse error would, rather than leaving a leaf that never matches.
-already_AddRefed<nsContainerCondition>
+already_AddRefed<nsConditionTree>
 CSSParserImpl::CreateStyleCondition(const nsAString& aText)
 {
-  ContainerStyleQuery query;
+  StyleQuery query;
   nsCSSParser parser;
   if (!parser.ParseStyleQueryDeclaration(aText, query)) {
     return nullptr;
   }
-  return nsContainerCondition::CreateStyle(aText, query);
+  return nsConditionTree::CreateStyle(aText, query);
 }
 
 bool
-CSSParserImpl::ParseStyleQueryDeclarationInner(ContainerStyleQuery& aQuery)
+CSSParserImpl::ParseStyleQueryDeclarationInner(StyleQuery& aQuery)
 {
   if (!GetToken(true) || eCSSToken_Ident != mToken.mType) {
     return false;
@@ -5089,7 +5090,7 @@ CSSParserImpl::ParseStyleQueryDeclarationInner(ContainerStyleQuery& aQuery)
 // A top-level ':' anywhere before an operator means the declaration form wins
 // and this declines.
 static bool
-ParseStyleQueryRange(const nsAString& aText, ContainerStyleQuery& aQuery)
+ParseStyleQueryRange(const nsAString& aText, StyleQuery& aQuery)
 {
   const char16_t* chars = aText.BeginReading();
   const uint32_t length = aText.Length();
@@ -5112,20 +5113,20 @@ ParseStyleQueryRange(const nsAString& aText, ContainerStyleQuery& aQuery)
     return false;
   }
 
-  ContainerStyleQuery::StyleQueryOperator op;
+  StyleQuery::StyleQueryOperator op;
   if (chars[i] == '=') {
-    op = ContainerStyleQuery::eEquals;
+    op = StyleQuery::eEquals;
     ++i;
   } else {
     const bool less = chars[i] == '<';
     ++i;
     if (i < length && chars[i] == '=') {
-      op = less ? ContainerStyleQuery::eLessThanEqual
-                : ContainerStyleQuery::eGreaterThanEqual;
+      op = less ? StyleQuery::eLessThanEqual
+                : StyleQuery::eGreaterThanEqual;
       ++i;
     } else {
-      op = less ? ContainerStyleQuery::eLessThan
-                : ContainerStyleQuery::eGreaterThan;
+      op = less ? StyleQuery::eLessThan
+                : StyleQuery::eGreaterThan;
     }
   }
 
@@ -5146,7 +5147,7 @@ ParseStyleQueryRange(const nsAString& aText, ContainerStyleQuery& aQuery)
 
 bool
 CSSParserImpl::ParseStyleQueryDeclaration(const nsAString& aText,
-                                          ContainerStyleQuery& aQuery)
+                                          StyleQuery& aQuery)
 {
   if (ParseStyleQueryRange(aText, aQuery)) {
     return true;
@@ -21424,7 +21425,7 @@ CSSParserImpl::IsValueValidForProperty(const nsCSSPropertyID aPropID,
 // needed because ReleaseScanner nulls mScanner on the instance it runs on.
 bool
 nsCSSParser::ParseStyleQueryDeclaration(const nsAString& aText,
-                                        ContainerStyleQuery& aQuery)
+                                        StyleQuery& aQuery)
 {
   return static_cast<CSSParserImpl*>(mImpl)->ParseStyleQueryDeclaration(aText,
                                                                        aQuery);
@@ -21617,11 +21618,11 @@ nsCSSParser::ParseMediaList(const nsSubstring& aBuffer,
 }
 
 bool
-nsCSSParser::ParseContainerConditions(
-    const nsAString& aBuffer, nsTArray<nsContainerConditionPair>* aConditions)
+nsCSSParser::ParseContainerQueries(
+    const nsAString& aBuffer, nsTArray<ConditionPair>* aConditions)
 {
   return static_cast<CSSParserImpl*>(mImpl)->
-    ParseContainerConditions(aBuffer, aConditions);
+    ParseContainerQueries(aBuffer, aConditions);
 }
 
 bool

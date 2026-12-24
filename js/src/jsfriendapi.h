@@ -1798,6 +1798,8 @@ UnwrapSharedArrayBuffer(JSObject* obj);
 extern JS_FRIEND_API(JSObject*)
 UnwrapReadableStream(JSObject* obj);
 
+extern JS_FRIEND_API(JSObject*)
+UnwrapWritableStream(JSObject* obj);
 
 namespace detail {
 

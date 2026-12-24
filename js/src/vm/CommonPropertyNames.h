@@ -80,6 +80,7 @@
     macro(columnNumber, columnNumber, "columnNumber") \
     macro(comma, comma, ",") \
     macro(compare, compare, "compare") \
+    macro(conjunction, conjunction, "conjunction") \
     macro(configurable, configurable, "configurable") \
     macro(const, const_, "const") \
     macro(construct, construct, "construct") \
@@ -110,6 +111,7 @@
     macro(delete, delete_, "delete") \
     macro(deleteProperty, deleteProperty, "deleteProperty") \
     macro(displayURL, displayURL, "displayURL") \
+    macro(disjunction, disjunction, "disjunction") \
     macro(do, do_, "do") \
     macro(done, done, "done") \
     macro(dotAll, dotAll, "dotAll") \
@@ -120,6 +122,7 @@
     macro(dotStaticInitializers, dotStaticInitializers, ".staticInitializers") \
     macro(dotStaticFieldKeys, dotStaticFieldKeys, ".staticFieldKeys") \
     macro(each, each, "each") \
+    macro(element, element, "element") \
     macro(elementType, elementType, "elementType") \
     macro(else, else_, "else") \
     macro(empty, empty, "") \
@@ -164,6 +167,7 @@
     macro(forceInterpreter, forceInterpreter, "forceInterpreter") \
     macro(forEach, forEach, "forEach") \
     macro(format, format, "format") \
+    macro(formatToParts, formatToParts, "formatToParts") \
     macro(fraction, fraction, "fraction") \
     macro(frame, frame, "frame") \
     macro(from, from, "from") \
@@ -209,6 +213,7 @@
     macro(InitializeCollator, InitializeCollator, "InitializeCollator") \
     macro(InitializeDateTimeFormat, InitializeDateTimeFormat, "InitializeDateTimeFormat") \
     macro(InitializeLocale, InitializeLocale, "InitializeLocale") \
+    macro(InitializeListFormat, InitializeListFormat, "InitializeListFormat") \
     macro(InitializeNumberFormat, InitializeNumberFormat, "InitializeNumberFormat") \
     macro(InitializePluralRules, InitializePluralRules, "InitializePluralRules") \
     macro(InitializeRelativeTimeFormat, InitializeRelativeTimeFormat, "InitializeRelativeTimeFormat") \
@@ -245,6 +250,8 @@
     macro(line, line, "line") \
     macro(lineNumber, lineNumber, "lineNumber") \
     macro(literal, literal, "literal") \
+    macro(ListFormat, ListFormat, "ListFormat") \
+    macro(ListFormatFormatGet, ListFormatFormatGet, "Intl_ListFormat_format_get") \
     macro(loc, loc, "loc") \
     macro(Locale, Locale, "Locale") \
     macro(locale, locale, "locale") \
@@ -274,6 +281,7 @@
     macro(name, name, "name") \
     macro(nan, nan, "nan") \
     macro(NaN, NaN, "NaN") \
+    macro(narrow, narrow, "narrow") \
     macro(NegativeInfinity, NegativeInfinity, "-Infinity") \
     macro(new, new_, "new") \
     macro(next, next, "next") \

@@ -112,6 +112,7 @@ class GlobalObject : public NativeObject
         DATE_TIME_FORMAT_PROTO,
         PLURAL_RULES_PROTO,
         RELATIVE_TIME_FORMAT_PROTO,
+        LIST_FORMAT_PROTO,
         LOCALE_PROTO,
         MODULE_PROTO,
         IMPORT_ENTRY_PROTO,
@@ -518,6 +519,11 @@ class GlobalObject : public NativeObject
     static JSObject*
     getOrCreateRelativeTimeFormatPrototype(JSContext* cx, Handle<GlobalObject*> global) {
         return getOrCreateObject(cx, global, RELATIVE_TIME_FORMAT_PROTO, initIntlObject);
+    }
+
+    static JSObject*
+    getOrCreateListFormatPrototype(JSContext* cx, Handle<GlobalObject*> global) {
+        return getOrCreateObject(cx, global, LIST_FORMAT_PROTO, initIntlObject);
     }
 
     static bool ensureModulePrototypesCreated(JSContext *cx, Handle<GlobalObject*> global);

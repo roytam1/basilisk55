@@ -680,6 +680,43 @@ AppendMediaExpressionToString(nsAString& aString,
   }
 }
 
+namespace {
+
+// Media features are answered by the presentation itself and never come back
+// unknown; ConditionEval::Unknown only appears for style(), which @media does
+// not define, and resolves to no match.  Only leaves actually visited reach the
+// cache key, which keeps the key honest when the tree short-circuits.
+class MediaConditionEvaluator final : public nsConditionEvaluator
+{
+public:
+  MediaConditionEvaluator(nsPresContext* aPresContext,
+                          nsMediaQueryResultCacheKey* aKey)
+    : mPresContext(aPresContext), mKey(aKey) {}
+
+  ConditionEval EvaluateFeature(const nsMediaExpression& aExpression) override
+  {
+    nsCSSValue actual;
+      (aExpression.mFeature->mGetter)(mPresContext, aExpression.mFeature,
+                                      actual);
+    const bool matches = aExpression.Matches(mPresContext, actual);
+    if (mKey) {
+      mKey->AddExpression(&aExpression, matches);
+    }
+    return matches ? ConditionEval::True : ConditionEval::False;
+  }
+
+  ConditionEval EvaluateStyle(const nsConditionTree&) override
+  {
+    return ConditionEval::Unknown;
+  }
+
+private:
+  nsPresContext* mPresContext;
+  nsMediaQueryResultCacheKey* mKey;
+};
+
+} // anonymous namespace
+
 void
 nsMediaQuery::AppendToString(nsAString& aString) const
 {
@@ -700,13 +737,11 @@ nsMediaQuery::AppendToString(nsAString& aString) const
     aString.Append(nsDependentAtomString(mMediaType));
   }
 
-  for (uint32_t i = 0, i_end = mExpressions.Length(); i < i_end; ++i) {
-    if (i > 0 || !mTypeOmitted)
+  if (mCondition) {
+    if (!mTypeOmitted) {
       aString.AppendLiteral(" and ");
-    aString.Append('(');
-
-    AppendMediaExpressionToString(aString, mExpressions[i]);
-    aString.Append(')');
+    }
+    mCondition->AppendToString(aString);
   }
 }
 
@@ -725,15 +760,9 @@ nsMediaQuery::Matches(nsPresContext* aPresContext,
 
   bool match =
     mMediaType == aPresContext->Medium() || mMediaType == nsGkAtoms::all;
-  for (uint32_t i = 0, i_end = mExpressions.Length(); match && i < i_end; ++i) {
-    const nsMediaExpression &expr = mExpressions[i];
-    nsCSSValue actual;
-    expr.mFeature->mGetter(aPresContext, expr.mFeature, actual);
-
-    match = expr.Matches(aPresContext, actual);
-    if (aKey) {
-      aKey->AddExpression(&expr, match);
-    }
+  if (match && mCondition) {
+    MediaConditionEvaluator evaluator(aPresContext, aKey);
+    match = mCondition->Matches(evaluator) == ConditionEval::True;
   }
 
   return match == !mNegated;

@@ -61,6 +61,7 @@ EXPORTS += [
     'nsIStyleRule.h',
     'nsIStyleRuleProcessor.h',
     'nsLayoutStylesheetCache.h',
+    'nsMediaExpression.h',
     'nsMediaFeatures.h',
     'nsMediaList.h',
     'nsRuleData.h',

@@ -23,7 +23,7 @@
 
 #include "nsTArray.h"
 #include "nsString.h"
-#include "nsMediaList.h"
+#include "nsMediaExpression.h"
 #include "nsCSSPropertyID.h"
 #include "nsCSSValue.h"
 #include "mozilla/CSSVariableDeclarations.h"

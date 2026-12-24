@@ -140,6 +140,8 @@ EditorBase::EditorBase()
   , mDidPreDestroy(false)
   , mDidPostCreate(false)
   , mDispatchInputEvent(true)
+  , mSuppressBeforeInput(false)
+  , mPendingInputType(EditorInputType::insertText)
   , mIsInEditAction(false)
   , mHidingCaret(false)
   , mIsHTMLEditorClass(false)
@@ -1847,10 +1849,14 @@ class EditorInputEventDispatcher final : public Runnable
 public:
   EditorInputEventDispatcher(EditorBase* aEditorBase,
                              nsIContent* aTarget,
-                             bool aIsComposing)
+                             bool aIsComposing,
+                             EditorInputType aInputType,
+                             const Maybe<nsString>& aData)
     : mEditorBase(aEditorBase)
     , mTarget(aTarget)
     , mIsComposing(aIsComposing)
+    , mInputType(aInputType)
+    , mData(aData)
   {
   }
 
@@ -1877,6 +1883,8 @@ public:
     // trusted input event since it's a fact.
     InternalEditorInputEvent inputEvent(true, eEditorInput, widget);
     inputEvent.mTime = static_cast<uint64_t>(PR_Now() / 1000);
+    inputEvent.mInputType = mInputType;
+    inputEvent.mData = mData;
     inputEvent.mIsComposing = mIsComposing;
     nsEventStatus status = nsEventStatus_eIgnore;
     nsresult rv =
@@ -1889,7 +1897,30 @@ private:
   RefPtr<EditorBase> mEditorBase;
   nsCOMPtr<nsIContent> mTarget;
   bool mIsComposing;
+  EditorInputType mInputType;
+  Maybe<nsString> mData;
 };
+
+static EditorInputType
+ToDeleteInputType(nsIEditor::EDirection aAction)
+{
+  switch (aAction) {
+    case nsIEditor::eNext:
+      return EditorInputType::deleteContentForward;
+    case nsIEditor::eNextWord:
+      return EditorInputType::deleteWordForward;
+    case nsIEditor::eToEndOfLine:
+      return EditorInputType::deleteSoftLineForward;
+    case nsIEditor::ePreviousWord:
+      return EditorInputType::deleteWordBackward;
+    case nsIEditor::eToBeginningOfLine:
+      return EditorInputType::deleteSoftLineBackward;
+    case nsIEditor::ePrevious:
+    case nsIEditor::eNone:
+    default:
+      return EditorInputType::deleteContentBackward;
+  }
+}
 
 void
 EditorBase::NotifyEditorObservers(NotificationForEditorObservers aNotification)
@@ -1945,7 +1976,59 @@ EditorBase::FireInputEvent()
   //       compositionend.  However, DOM Level 3 Events defines it should be
   //       true after compositionstart and before compositionend.
   nsContentUtils::AddScriptRunner(
-    new EditorInputEventDispatcher(this, target, !!GetComposition()));
+    new EditorInputEventDispatcher(this, target, !!GetComposition(),
+                                   mPendingInputType, mPendingInputData));
+}
+
+bool
+EditorBase::DispatchBeforeInputEvent(EditorInputType aInputType,
+                                     const nsAString& aData)
+{
+  if (!mDispatchInputEvent || mSuppressBeforeInput) {
+    return true;
+  }
+
+  // Remember the action for the input event that follows the mutation.  The
+  // nested call under AutoSuppressBeforeInput returns above, so the outer
+  // action wins.
+  mPendingInputType = aInputType;
+  if (aData.IsEmpty()) {
+    mPendingInputData.reset();
+  } else {
+    mPendingInputData = Some(nsString(aData));
+  }
+
+  nsCOMPtr<nsIContent> target = GetInputEventTargetContent();
+  NS_ENSURE_TRUE(target, true);
+
+  nsCOMPtr<nsIPresShell> ps = GetPresShell();
+  NS_ENSURE_TRUE(ps, true);
+  NS_ENSURE_TRUE(ps->GetPresContext(), true);
+
+  nsCOMPtr<nsIWidget> widget = GetWidget();
+  NS_ENSURE_TRUE(widget, true);
+
+  // Even if the change is caused by an untrusted event, beforeinput is a
+  // fact, so it's always dispatched as trusted.
+  InternalEditorInputEvent inputEvent(true, eBeforeInput, widget);
+  inputEvent.mTime = static_cast<uint64_t>(PR_Now() / 1000);
+  inputEvent.mInputType = aInputType;
+  if (!aData.IsVoid()) {
+    inputEvent.mData = Some(nsString(aData));
+  }
+  inputEvent.mIsComposing = !!GetComposition();
+  inputEvent.mFlags.mCancelable = true;
+  inputEvent.mFlags.mBubbles = true;
+  inputEvent.mFlags.mComposed = true;
+
+  nsEventStatus status = nsEventStatus_eIgnore;
+  nsresult rv =
+    ps->HandleEventWithTarget(&inputEvent, nullptr, target, &status);
+  if (NS_WARN_IF(NS_FAILED(rv))) {
+    // A failed dispatch shouldn't block the edit.
+    return true;
+  }
+  return status != nsEventStatus_eConsumeNoDefault;
 }
 
 NS_IMETHODIMP
@@ -4089,6 +4172,10 @@ EditorBase::DeleteSelectionImpl(EDirection aAction,
 {
   MOZ_ASSERT(aStripWrappers == eStrip || aStripWrappers == eNoStrip);
 
+  if (!DispatchBeforeInputEvent(ToDeleteInputType(aAction), EmptyString())) {
+    return NS_OK;
+  }
+
   RefPtr<Selection> selection = GetSelection();
   NS_ENSURE_STATE(selection);
   RefPtr<EditAggregateTransaction> transaction;
@@ -5066,6 +5153,13 @@ EditorBase::SwitchTextDirectionTo(uint32_t aDirection)
 {
   // Get the current root direction from its frame
   nsIContent* rootElement = GetExposedRoot();
+
+  if (!DispatchBeforeInputEvent(
+        EditorInputType::formatSetBlockTextDirection,
+        aDirection == nsIPlaintextEditor::eEditorLeftToRight ?
+          NS_LITERAL_STRING("ltr") : NS_LITERAL_STRING("rtl"))) {
+    return;
+  }
 
   nsresult rv = DetermineCurrentDirection();
   NS_ENSURE_SUCCESS_VOID(rv);

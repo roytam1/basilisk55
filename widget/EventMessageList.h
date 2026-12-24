@@ -438,6 +438,7 @@ NS_EVENT_MESSAGE_FIRST_LAST(eGamepadEvent,
 
 // input and beforeinput events.
 NS_EVENT_MESSAGE(eEditorInput)
+NS_EVENT_MESSAGE(eBeforeInput)
 
 // selection events
 NS_EVENT_MESSAGE(eSelectStart)

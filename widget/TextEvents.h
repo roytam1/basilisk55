@@ -11,8 +11,10 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/BasicEvents.h"
 #include "mozilla/CheckedInt.h"
+#include "mozilla/EditorInputType.h"
 #include "mozilla/EventForwards.h" // for KeyNameIndex, temporarily
 #include "mozilla/TextRange.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/FontRange.h"
 #include "nsCOMPtr.h"
 #include "nsIDOMKeyEvent.h"
@@ -956,7 +958,8 @@ class InternalEditorInputEvent : public InternalUIEvent
 {
 private:
   InternalEditorInputEvent()
-    : mIsComposing(false)
+    : mInputType(EditorInputType::insertText)
+    , mIsComposing(false)
   {
   }
 
@@ -969,6 +972,7 @@ public:
   InternalEditorInputEvent(bool aIsTrusted, EventMessage aMessage,
                            nsIWidget* aWidget)
     : InternalUIEvent(aIsTrusted, aMessage, aWidget, eEditorInputEventClass)
+    , mInputType(EditorInputType::insertText)
     , mIsComposing(false)
   {
   }
@@ -985,6 +989,8 @@ public:
     return result;
   }
 
+  EditorInputType mInputType;
+  Maybe<nsString> mData;
   bool mIsComposing;
 
   void AssignEditorInputEventData(const InternalEditorInputEvent& aEvent,
@@ -992,6 +998,8 @@ public:
   {
     AssignUIEventData(aEvent, aCopyTargets);
 
+    mInputType = aEvent.mInputType;
+    mData = aEvent.mData;
     mIsComposing = aEvent.mIsComposing;
   }
 };
